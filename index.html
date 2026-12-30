@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选物 · 智能导购交互演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#163d36;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1100px,93%);margin:auto}header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding:24px 0}header strong{font-size:22px}small,footer{font-size:13px;color:#566e68}small{display:block}
+section{background:#10483e;color:white;border-radius:24px;padding:clamp(20px,4vw,42px);background-image:radial-gradient(circle at 95% 10%,#236957,transparent 46%)}
+h1{margin:0;font-size:clamp(24px,4vw,38px)}section p{margin:6px 0 20px;color:#d1ebe1}
+button,select{color:inherit;font:inherit;font-size:14px;border:1px solid #ccd8ce;border-radius:12px;padding:9px 14px;background:white;cursor:pointer}
+button:hover{border-color:#83b69a}button:focus-visible,select:focus-visible{outline:3px solid #efae42}
+nav{display:flex;gap:8px;flex-wrap:wrap}nav button{color:white;background:#ffffff0c;border-color:#ffffff55}
+button[aria-pressed=true],#next{background:#dcf79a;color:#143f35;border-color:transparent;font-weight:bold}
+#request{margin:24px 0 0;padding:16px 20px;background:#ffffff12;border-radius:16px}
+#query{font-size:20px;font-weight:600}#hint{font-size:14px;color:#e2f2e9}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.stats div,article,details{background:white;border:1px solid #dfe6db;border-radius:18px;padding:18px 22px}
+.stats b{font-size:30px;display:block;color:#16634c}summary{cursor:pointer;font-weight:600}
+details p{margin:10px 0 0}h2{font-size:22px;margin:24px 0 16px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px}
+article{display:flex;flex-direction:column;padding:18px}article b{margin:12px 0;flex:1}article strong{color:#127052;font-size:22px}
+article button{margin-top:16px}footer{padding:24px 0}#tray{margin-top:16px}table{width:100%;background:white;border-radius:14px;text-align:left;padding:14px}td,th{padding:6px;border-bottom:1px solid #edf1ea}
+@media(max-width:600px){header{padding:16px 0}.stats div{padding:10px}.stats b{font-size:24px}nav button{padding:7px 10px}#cards{grid-template-columns:1fr 1fr}article{padding:12px;font-size:14px}article small{font-size:11px}#request{padding:12px}#query{font-size:17px}table{font-size:13px;padding:6px}}
+</style>
+<main>
+<header><strong>选物　<small style="display:inline">SEARCH AGENT</small></strong><small>交互回放 · 模拟商品 · 无需登录</small></header>
+<section>
+<h1>试试让 AI 帮你挑商品</h1>
+<p>选择一个购物场景，看看预算、材质和补搜怎样影响推荐结果。</p>
+<nav id="tabs" aria-label="选择场景"></nav>
+<div class="line" id="request"><div><div id="query"></div><div id="hint"></div></div><button id="next"></button></div>
+</section>
+<div aria-live="polite" id="stats" class="stats"></div>
+<details open><summary>Agent 如何筛选？</summary><p id="trace"></p></details>
+<div class="line"><h2 id="heading"></h2><select id="sort" aria-label="排序"><option>按推荐排序</option><option>价格从低到高</option><option>价格从高到低</option></select></div>
+<div id="cards"></div>
+<div id="tray" aria-live="polite"></div>
+<footer>基于 Agent V2 固定评测记录，非实时推理。排序与对比仅在浏览器中进行。<button id="reset">重新体验</button></footer>
+</main>
+<script src="cases.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const scenes=[
+ [0,'按条件选购','同时满足玻璃材质和 200 元预算。'],
+ [1,'调整预算','同一段对话中，预算从 100 元提高到 200 元。','预算改成 200 元'],
+ [3,'更换材质','保留奶瓶品类，只修改材质。','玻璃换成 PPSU'],
+ [5,'自动补搜','首轮没有符合条件的商品，Agent 再次检索。'],
+ [6,'候选不足','即使不够五款，也只返回符合条件的商品。'],
+ [7,'儿童餐具','同时按品类、硅胶材质和价格筛选。']
+];
+let scene=0,turn=0,chosen=new Set();
+function current(){return cases[scenes[scene][0]+turn]}
+function show(i,t=0){
+ scene=i;turn=t;chosen.clear();$('sort').selectedIndex=0;
+ const [start,title,hint,action]=scenes[i],d=current();
+ [...$('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ $('query').textContent=turn?cases[start].q+' → '+d.q:d.q;
+ $('hint').textContent=hint;
+ $('next').textContent=turn?'回到第一轮':action||'下一个场景 →';
+ $('stats').innerHTML=['召回候选','符合条件','最终推荐'].map((x,j)=>'<div><small>'+x+'</small><b>'+[d.n,d.f,d.items.length][j]+'</b></div>').join('');
+ const rounds=d.rounds.length>1?'首轮合格 '+d.rounds[0]+' 款，补搜后合格 '+d.f+' 款。':'从 '+d.n+' 个候选中筛出 '+d.f+' 款。';
+ $('trace').textContent=d.id+' · '+rounds+(turn?'上一轮合格 '+cases[start].f+' 款。':'')+'重排并校验后返回 '+d.items.length+' 款。';
+ $('heading').textContent='推荐清单 · '+d.items.length+' 款';cards();
+}
+function cards(){
+ const items=current().items,order=$('sort').selectedIndex;
+ const list=items.map((x,i)=>i);
+ if(order)list.sort((a,b)=>(items[a][1]-items[b][1])*(order===1?1:-1));
+ $('cards').replaceChildren();
+ for(const i of list){
+  const [name,price,id]=items[i],a=document.createElement('article');
+  a.innerHTML='<small>TOP '+(i+1)+' · '+id+'</small><b>'+name+'</b><strong>¥'+price.toFixed(2)+'</strong>';
+  const b=document.createElement('button');b.textContent=chosen.has(i)?'移出对比':'加入对比';
+  b.setAttribute('aria-pressed',chosen.has(i));b.onclick=()=>{chosen.has(i)?chosen.delete(i):chosen.add(i);cards();$('cards').children[list.indexOf(i)].querySelector('button').focus({preventScroll:true})};
+  a.append(b);$('cards').append(a);
+ }
+ const min=Math.min(...Array.from(chosen,i=>items[i][1]));
+ $('tray').innerHTML=!chosen.size?'<small>选择两款或更多商品，即可在此比较价格。TOP 表示原始推荐顺序。</small>':'<table><tr><th>已选商品</th><th>价格</th><th>与最低价之差</th></tr>'+Array.from(chosen,i=>'<tr><td>'+items[i][0]+'</td><td>¥'+items[i][1].toFixed(2)+'</td><td>¥'+(items[i][1]-min).toFixed(2)+'</td></tr>').join('')+'</table>';
+}
+scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);$('tabs').append(b)});
+$('next').onclick=()=>scenes[scene][3]?show(scene,1-turn):show((scene+1)%scenes.length);
+$('reset').onclick=()=>{show(0);scrollTo(0,0)};
+$('sort').onchange=cards;show(0);
+</script>
+</html>
